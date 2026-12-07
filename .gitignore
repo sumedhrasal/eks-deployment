@@ -1,0 +1,7 @@
+.remember/
+TODO.md
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+.playwright-mcp/

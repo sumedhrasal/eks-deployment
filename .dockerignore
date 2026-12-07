@@ -1,0 +1,7 @@
+.git
+.remember
+*.md
+k8s/
+infra/
+__pycache__
+.venv

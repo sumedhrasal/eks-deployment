@@ -1,0 +1,29 @@
+# Optional GPU version of the Deployment (same name, so it replaces the CPU one).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: florence
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: florence }
+  template:
+    metadata:
+      labels: { app: florence }
+    spec:
+      tolerations:
+        - { key: nvidia.com/gpu, operator: Exists, effect: NoSchedule }
+      containers:
+        - name: florence
+          image: IMAGE_URI # the :gpu image tag
+          ports: [{ containerPort: 7860 }]
+          resources:
+            requests: { cpu: "2", memory: 6Gi }
+            limits: { cpu: "4", memory: 8Gi, nvidia.com/gpu: 1 }
+          startupProbe:
+            httpGet: { path: /healthz, port: 7860 }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /healthz, port: 7860 }
+            periodSeconds: 10

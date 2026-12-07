@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: florence
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: florence }
+  template:
+    metadata:
+      labels: { app: florence }
+    spec:
+      nodeSelector: { kubernetes.io/arch: amd64 } # image is built for amd64
+      containers:
+        - name: florence
+          image: IMAGE_URI # replaced at deploy time (see README)
+          imagePullPolicy: Always # same tag gets rebuilt, so always pull the latest
+          ports: [{ containerPort: 7860 }]
+          env:
+            - { name: OMP_NUM_THREADS, value: "2" } # match the CPU request so torch doesn't oversubscribe
+          resources:
+            # HPA computes "CPU %" against the request, and the scheduler packs pods by it.
+            requests: { cpu: "2", memory: 3Gi }
+            limits: { cpu: "2", memory: 4Gi }
+          startupProbe: # model load takes a few seconds; give it up to 5 min
+            httpGet: { path: /healthz, port: 7860 }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /healthz, port: 7860 }
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: florence
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+    # Gradio's UI keeps per-session state, so pin each browser to one pod.
+    service.beta.kubernetes.io/aws-load-balancer-target-group-attributes: stickiness.enabled=true,stickiness.type=source_ip
+spec:
+  type: LoadBalancer
+  loadBalancerClass: eks.amazonaws.com/nlb # Auto Mode's built-in load balancer controller
+  selector: { app: florence }
+  ports:
+    - port: 80
+      targetPort: 7860

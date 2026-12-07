@@ -1,0 +1,21 @@
+# Runs inside the cluster and calls the Service directly (http://florence/predict).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: loadtest
+spec:
+  parallelism: 3
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      nodeSelector: { kubernetes.io/arch: amd64 } # image is built for amd64
+      containers:
+        - name: loadtest
+          image: IMAGE_URI # same image as the app; it already has httpx + PIL
+          command: ["python", "loadtest.py"]
+          env:
+            - { name: WORKERS, value: "4" }
+            - { name: DURATION, value: "600" }
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
