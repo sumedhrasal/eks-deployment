@@ -5,7 +5,7 @@ import time
 
 import gradio as gr
 import torch
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from PIL import Image
 from transformers import AutoProcessor, Florence2ForConditionalGeneration
 
@@ -66,9 +66,17 @@ def healthz():
     return {"ok": True, "pod": POD, "device": device}
 
 
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # this endpoint is public via the NLB, so validate inputs
+
+
 @api.post("/predict")
-def predict(file: UploadFile = File(...), task: str = Form("<CAPTION>"), max_tokens: int = Form(64)):
-    image = Image.open(io.BytesIO(file.file.read()))
+def predict(file: UploadFile = File(...), task: str = Form("<CAPTION>"), max_tokens: int = Form(64, ge=1, le=512)):
+    if task not in MODES.values():
+        raise HTTPException(400, f"task must be one of {list(MODES.values())}")
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "image too large (max 10 MB)")
+    image = Image.open(io.BytesIO(data))
     with model_lock:
         text, latency = run_model(image, task, max_tokens)
     return {"caption": text, "pod": POD, "latency_s": round(latency, 3)}
